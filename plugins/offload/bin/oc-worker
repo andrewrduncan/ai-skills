@@ -82,7 +82,13 @@ choose_model() {
 # Reads raw.jsonl (opencode --format json event stream) and prints a compact
 # summary. This is the ONLY thing the primary model should ever read.
 cmd_digest() {
-  local run="${1:?run dir}" raw="$run/raw.jsonl"
+  # NOTE: declare these separately. Bash expands every word of a `local`
+  # declaration before performing any assignment, so `local run=X raw="$run/y"`
+  # expands $run while it is still unset in the new scope -> `set -u` abort.
+  local run="${1:-}"
+  [[ -n "$run" ]] || run=$(cat "$STATE_DIR/last-run" 2>/dev/null || true)
+  [[ -n "$run" ]] || die "no run dir given, and no previous run recorded"
+  local raw="$run/raw.jsonl"
   [[ -f "$raw" ]] || die "no raw.jsonl in $run"
 
   local text tools cost tokens
@@ -180,8 +186,8 @@ cmd_run() {
 case "${1:-}" in
   run)    shift; cmd_run "$@" ;;
   probe)  cmd_probe ;;
-  digest) shift; cmd_digest "${1:-$(cat "$STATE_DIR/last-run" 2>/dev/null)}" ;;
-  last)   cmd_digest "$(cat "$STATE_DIR/last-run" 2>/dev/null)" ;;
+  digest) shift; cmd_digest "${1:-}" ;;
+  last)   cmd_digest "" ;;
   *) cat <<'EOF'
 oc-worker — offload work to opencode's best free model
 
