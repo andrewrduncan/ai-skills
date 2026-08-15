@@ -1,0 +1,33 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "ai-skills",
+  "metadata": {
+    "description": "Andrew Duncan's Claude Code skills."
+  },
+  "owner": {
+    "name": "Andrew Duncan",
+    "email": "andrew.duncan@udig.com"
+  },
+  "plugins": [
+    {
+      "name": "offload",
+      "description": "Delegate bulky, low-judgement work to opencode's best free model so it costs zero primary tokens. Dispatches the task, returns a compact digest, and tracks exactly which files the worker touched.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Andrew Duncan",
+        "email": "andrew.duncan@udig.com"
+      },
+      "source": "./plugins/offload",
+      "category": "productivity",
+      "homepage": "https://github.com/andrewrduncan/ai-skills",
+      "license": "MIT",
+      "tags": [
+        "opencode",
+        "tokens",
+        "delegation",
+        "free-model",
+        "automation"
+      ]
+    }
+  ]
+}

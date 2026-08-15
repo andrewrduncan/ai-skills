@@ -1,0 +1,104 @@
+# ai-skills
+
+Claude Code skills, packaged as an installable marketplace.
+
+## Install
+
+```bash
+claude plugin marketplace add andrewrduncan/ai-skills
+claude plugin install offload@ai-skills
+```
+
+## Plugins
+
+### `offload` — free worker via opencode
+
+Delegates bulky, low-judgement work to [opencode](https://opencode.ai)'s free
+tier so it costs **zero primary Claude tokens**. Claude writes a brief, the
+worker executes it, and only a ~13-line digest comes back.
+
+```
+── worker result ─────────────────────────────
+model:   opencode/deepseek-v4-flash-free
+status:  ok
+wall:    9s
+cost:    $0   (worker tokens: 27003)
+tools:   4×edit 1×read
+── files changed ─────────────────────────────
+ M target.py | 4 ++++
+```
+
+**Requirements:** [`opencode`](https://opencode.ai) and `jq` on `PATH`.
+
+```bash
+brew install sst/tap/opencode jq
+```
+
+No API key or login is needed. opencode's free Zen models are reachable
+unauthenticated.
+
+**Good fits:** sweeps and inventories, repetitive mechanical edits across many
+files, boilerplate (test scaffolds, stubs, docstrings), summarizing large logs.
+
+**Keep for Claude:** architecture decisions, subtle debugging, security-
+sensitive code, anything where verifying the answer costs more than writing it.
+
+#### How it works
+
+`bin/oc-worker` wraps `opencode run`, captures the full JSON event stream to
+`~/.cache/oc-worker/<run>/raw.jsonl`, and prints only a compact digest. Because
+the worker can write files, it records `git status` before and after so the
+caller can see exactly what changed and revert precisely.
+
+```bash
+oc-worker run --task-file brief.md --dir /path/to/repo [--model M] [--timeout S]
+oc-worker probe      # re-test which free models answer; re-cache the pick
+oc-worker last       # re-print the most recent digest
+```
+
+#### Model selection
+
+Measured head-to-head on an identical 4-function docstring task, diffing output
+for correctness and scope:
+
+| Model | Wall | Correct | Notes |
+|---|---|---|---|
+| `deepseek-v4-flash-free` | **9s** | yes | opencode's own default |
+| `nemotron-3-ultra-free` | 380s | yes | also blew a 420s ceiling elsewhere |
+
+`deepseek-v4-flash-free` is the default. `laguna-s-2.1-free` and
+`mimo-v2.5-free` are fallbacks 3 and 4 — they answer a ping but have not been
+tested on real tool-using work. `north-mini-code-free` is listed by
+`opencode models` but returns "not supported"; `longcat-2.0-free` and
+`ling-3.0-tiny-free` return malformed output. All are excluded.
+
+OpenRouter's `:free` models are *not* used — they return "No endpoints
+available matching your guardrail restrictions and data policy" unless the
+account's privacy settings permit them.
+
+#### Safety
+
+The worker runs with `opencode --auto`, which auto-approves permissions. This
+is **required** headlessly: without it opencode blocks forever on a permission
+prompt and returns nothing. The consequence is that it can edit tracked files
+unsupervised, so the skill gates on git state:
+
+| State | Behavior |
+|---|---|
+| clean git tree | dispatch freely — `git checkout -- .` undoes anything |
+| dirty tree | ask before dispatching a writing task |
+| not a git repo | read-only tasks only |
+
+Claude is instructed to review the actual diff before reporting success, and to
+revert runs that touch files outside the stated scope.
+
+#### Status
+
+Verified end to end: skill loads, preflight resolves, dispatch returns a
+correct digest, read-only tasks respect scope, write tasks produce correct
+diffs. Tested on two small tasks against one repo — treat the model rankings
+below the top entry as unproven.
+
+## License
+
+MIT
