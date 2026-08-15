@@ -2,7 +2,7 @@
 name: offload
 description: Delegate mechanical work to opencode's best free model instead of doing it with primary tokens. Use when the user says "offload this", "give this to opencode", "use the free worker", "do this without burning tokens", or when a task is bulky but low-judgement (sweeps, inventories, boilerplate, repetitive edits across many files).
 when_to_use: Reach for this when a task is large in volume but low in judgement, and the cost of verifying the result is clearly less than the cost of doing it directly. Do NOT reach for it for architecture decisions, subtle debugging, security-sensitive edits, or anything where a wrong answer is expensive to detect.
-allowed-tools: Bash(command:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(oc-worker:*), Read, Write, AskUserQuestion
+allowed-tools: Bash(command:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(uname:*), Bash(oc-worker:*), Read, Write, AskUserQuestion
 ---
 
 # offload — free worker via opencode
@@ -15,6 +15,8 @@ compact digest. You review its work the same way you'd review any subagent's.
 
 - opencode: !`command -v opencode >/dev/null 2>&1 && opencode --version 2>/dev/null || echo MISSING`
 - jq:       !`command -v jq >/dev/null 2>&1 && echo yes || echo MISSING`
+- os:       !`uname -s 2>/dev/null || echo Windows`
+- pkgmgrs:  !`o=""; for c in brew apt-get dnf pacman apk zypper npm pnpm bun curl choco scoop winget; do command -v "$c" >/dev/null 2>&1 && o="$o $c"; done; echo "${o:-none detected}"`
 - worker:   !`for p in "${CLAUDE_PLUGIN_ROOT:-/nonexistent}/bin/oc-worker" "$(ls -dt "$HOME"/.claude/plugins/cache/*/offload/*/bin/oc-worker 2>/dev/null | head -1)" "$HOME/.claude/skills/offload/bin/oc-worker" "$(command -v oc-worker 2>/dev/null)"; do [ -n "$p" ] && [ -x "$p" ] && { echo "$p"; exit 0; }; done; echo MISSING`
 - model:    !`cat "$HOME/.cache/oc-worker/chosen-model" 2>/dev/null || echo "unprobed"`
 - git:      !`if git rev-parse --git-dir >/dev/null 2>&1; then b=$(git symbolic-ref --short HEAD 2>/dev/null || echo DETACHED); if git rev-parse HEAD >/dev/null 2>&1; then echo "$b"; else echo "UNBORN ($b, no commits yet)"; fi; else echo "not a repo"; fi`
@@ -39,12 +41,43 @@ Do not install anything unprompted — installing software is not reversible fro
 the user's side. Offer it via AskUserQuestion, always including a "skip, just do
 it yourself" option, and run only what they pick.
 
+**Offer only commands whose package manager appears in `pkgmgrs:`.** Never
+suggest `brew` on a machine without it, or an `apt-get` line on macOS. If
+`pkgmgrs:` shows nothing usable, say so and do the task yourself.
+
+### Installing opencode
+
+These are the methods opencode itself supports (`opencode upgrade --method`):
+`curl`, `npm`, `pnpm`, `bun`, `brew`, `choco`, `scoop`.
+
+| `os:` | Offer, in this order, skipping any manager not in `pkgmgrs:` |
+|---|---|
+| `Darwin` | `brew install sst/tap/opencode` → `curl -fsSL https://opencode.ai/install \| bash` → `npm i -g opencode-ai` |
+| `Linux` | `curl -fsSL https://opencode.ai/install \| bash` → `brew install sst/tap/opencode` → `npm i -g opencode-ai` |
+| `MINGW*` / `MSYS*` / `CYGWIN*` / `Windows` | `scoop install opencode` → `choco install opencode` → `npm i -g opencode-ai` |
+
+`npm i -g opencode-ai` works anywhere Node is present and is the safest
+cross-platform fallback. Prefer a native package manager when one is available,
+since that keeps `opencode upgrade` working cleanly afterwards.
+
+### Installing jq
+
+| `os:` | Offer, if present in `pkgmgrs:` |
+|---|---|
+| `Darwin` | `brew install jq` |
+| `Linux` | whichever is detected: `apt-get install -y jq`, `dnf install -y jq`, `pacman -S --noconfirm jq`, `apk add jq`, `zypper install -y jq` |
+| Windows | `scoop install jq`, `choco install jq`, or `winget install jqlang.jq` |
+
+Linux system managers usually need `sudo`. Say so in the offer rather than
+silently prefixing it — let the user decide.
+
+### Other preflight states
+
 | Preflight | What to do |
 |---|---|
-| `opencode: MISSING` | Offer `brew install sst/tap/opencode`, or `curl -fsSL https://opencode.ai/install \| bash` where Homebrew is absent. If declined, do the task yourself. |
-| `jq: MISSING` | Offer `brew install jq`. The digest cannot be parsed without it. If declined, do the task yourself. |
 | `worker: MISSING` | The plugin is installed but `bin/oc-worker` is absent or not executable. Do not improvise a replacement — report it and suggest `claude plugin update offload@ai-skills`. |
 | `model: unprobed` | Run `<worker> probe` once, then continue. Mention it took a moment. |
+| `os: Windows`, everything else MISSING | Inline `!` probes need bash. Without Git Bash they all fail at once. Say the skill needs a bash-capable shell instead of reporting a pile of missing dependencies. |
 
 If the worker runs but exits with `no free model reachable`, opencode's free
 tier is down or rate-limited. Say so in one line, then do the task yourself.

@@ -41,6 +41,17 @@ If either is missing, the skill offers to install it (with your consent) and
 otherwise **does the task normally and tells you the offload did not happen**.
 It never silently skips requested work.
 
+The preflight detects the OS (`uname -s`) and which package managers are
+actually present, then offers only commands that can work on that machine —
+`brew` on macOS, the curl installer or the native system manager on Linux,
+`scoop`/`choco` on Windows, and `npm i -g opencode-ai` as a cross-platform
+fallback. These are the methods opencode itself supports, per
+`opencode upgrade --method`: `curl`, `npm`, `pnpm`, `bun`, `brew`, `choco`,
+`scoop`.
+
+Note that inline preflight probes run under bash, so on Windows the skill
+needs a bash-capable shell (Git Bash / WSL).
+
 **Good fits:** sweeps and inventories, repetitive mechanical edits across many
 files, boilerplate (test scaffolds, stubs, docstrings), summarizing large logs.
 

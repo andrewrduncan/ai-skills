@@ -41,8 +41,14 @@ TAIL_LINES="${OC_WORKER_TAIL:-30}"
 die() { printf 'oc-worker: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-have opencode || die "opencode not installed (brew install sst/tap/opencode)"
-have jq || die "jq not installed (brew install jq)"
+have opencode || die "opencode not installed — https://opencode.ai/docs/#install
+  macOS:   brew install sst/tap/opencode
+  Linux:   curl -fsSL https://opencode.ai/install | bash
+  Windows: scoop install opencode  (or: choco install opencode)
+  any OS:  npm i -g opencode-ai"
+have jq || die "jq not installed — https://jqlang.github.io/jq/download/
+  macOS: brew install jq   Linux: apt-get install jq / dnf install jq
+  Windows: scoop install jq  (or: choco install jq)"
 
 # ---------------------------------------------------------------- model choice
 probe_model() {
