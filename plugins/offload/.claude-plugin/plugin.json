@@ -1,0 +1,20 @@
+{
+  "name": "offload",
+  "description": "Delegate bulky, low-judgement work to opencode's best free model so it costs zero primary tokens. Dispatches the task, returns a compact digest, and tracks exactly which files the worker touched.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Andrew Duncan",
+    "email": "andrew.duncan@udig.com"
+  },
+  "homepage": "https://github.com/andrewrduncan/ai-skills",
+  "repository": "https://github.com/andrewrduncan/ai-skills",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "tokens",
+    "delegation",
+    "free-model",
+    "automation"
+  ],
+  "skills": "./skills/"
+}

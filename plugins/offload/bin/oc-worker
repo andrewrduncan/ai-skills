@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# oc-worker — dispatch a task to opencode's best reachable FREE model.
+#
+# Design goals:
+#   * zero primary-model tokens: full transcript goes to disk, only a compact
+#     digest is printed to stdout.
+#   * dependable: records git state before/after so the caller can see exactly
+#     what the worker touched, and revert cleanly.
+#
+# Usage:
+#   oc-worker run  [--model M] [--dir D] [--timeout S] --task-file FILE
+#   oc-worker run  [--model M] ... "task text..."
+#   oc-worker probe            # which free models answer right now
+#   oc-worker digest RUNDIR    # re-print the digest for a past run
+set -uo pipefail
+
+# Ordered best-first. Verified reachable via opencode Zen (no auth required).
+#
+# Measured head-to-head on an identical 4-function docstring task (same repo,
+# same brief, output diffed for correctness and scope):
+#   deepseek-v4-flash-free   9s   correct, 4x edit 1x read  <- opencode's own default
+#   nemotron-3-ultra-free  380s   correct, 4x edit 2x read
+# nemotron also blew a 420s ceiling on a 26-line bug-review task, returning
+# nothing. Prefer flash; keep nemotron as the verified-working fallback.
+#
+# Excluded: north-mini-code-free (listed by `opencode models` but returns
+# "not supported"); longcat-2.0-free and ling-3.0-tiny-free (malformed output).
+# laguna/mimo answer a ping but are untested on real tool-using work.
+MODELS=(
+  opencode/deepseek-v4-flash-free
+  opencode/nemotron-3-ultra-free
+  opencode/laguna-s-2.1-free
+  opencode/mimo-v2.5-free
+)
+
+STATE_DIR="${OC_WORKER_HOME:-$HOME/.cache/oc-worker}"
+PICK_CACHE="$STATE_DIR/chosen-model"
+TAIL_LINES="${OC_WORKER_TAIL:-30}"
+
+die() { printf 'oc-worker: %s\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+have opencode || die "opencode not installed (brew install sst/tap/opencode)"
+have jq || die "jq not installed (brew install jq)"
+
+# ---------------------------------------------------------------- model choice
+probe_model() {
+  local m="$1" out
+  out=$(timeout 90 opencode run -m "$m" "Reply with exactly: PONG" 2>&1 \
+        | tr -d '\033' | sed 's/\[[0-9;]*m//g')
+  [[ "$out" == *PONG* ]]
+}
+
+cmd_probe() {
+  mkdir -p "$STATE_DIR"
+  local first=""
+  for m in "${MODELS[@]}"; do
+    if probe_model "$m"; then
+      printf 'ok       %s\n' "$m"
+      [[ -z "$first" ]] && first="$m"
+    else
+      printf 'FAIL     %s\n' "$m"
+    fi
+  done
+  [[ -n "$first" ]] || die "no free model reachable"
+  printf '%s' "$first" > "$PICK_CACHE"
+  printf '\nchosen: %s (cached in %s)\n' "$first" "$PICK_CACHE"
+}
+
+choose_model() {
+  if [[ -s "$PICK_CACHE" ]]; then cat "$PICK_CACHE"; return; fi
+  for m in "${MODELS[@]}"; do
+    if probe_model "$m"; then
+      mkdir -p "$STATE_DIR"; printf '%s' "$m" > "$PICK_CACHE"
+      printf '%s' "$m"; return
+    fi
+  done
+  die "no free model reachable; run: oc-worker probe"
+}
+
+# --------------------------------------------------------------------- digest
+# Reads raw.jsonl (opencode --format json event stream) and prints a compact
+# summary. This is the ONLY thing the primary model should ever read.
+cmd_digest() {
+  local run="${1:?run dir}" raw="$run/raw.jsonl"
+  [[ -f "$raw" ]] || die "no raw.jsonl in $run"
+
+  local text tools cost tokens
+  text=$(jq -rs '[.[] | select(.type=="text") | .part.text] | join("\n")' "$raw" 2>/dev/null)
+  tools=$(jq -r 'select(.type=="tool_use") | .part.tool' "$raw" 2>/dev/null \
+          | sort | uniq -c | awk '{printf "%s×%s ", $1, $2}')
+  cost=$(jq -rs '[.[] | select(.type=="step_finish") | .part.cost // 0] | add // 0' "$raw" 2>/dev/null)
+  tokens=$(jq -rs '[.[] | select(.type=="step_finish") | .part.tokens.total // 0] | max // 0' "$raw" 2>/dev/null)
+
+  echo "── worker result ─────────────────────────────"
+  echo "model:   $(cat "$run/model" 2>/dev/null)"
+  echo "status:  $(cat "$run/status" 2>/dev/null)"
+  echo "wall:    $(cat "$run/wall" 2>/dev/null)s"
+  echo "cost:    \$${cost}   (worker tokens: ${tokens})"
+  echo "tools:   ${tools:-none}"
+
+  if [[ -s "$run/changed" ]]; then
+    echo "── files changed ─────────────────────────────"
+    cat "$run/changed"
+  else
+    echo "files:   none changed"
+  fi
+
+  echo "── worker output (last ${TAIL_LINES} lines) ──"
+  if [[ -n "$text" ]]; then printf '%s\n' "$text" | tail -n "$TAIL_LINES"
+  else echo "(no text output — see $raw)"; fi
+  echo "── full transcript: $run/raw.jsonl ───────────"
+}
+
+# ------------------------------------------------------------------------ run
+cmd_run() {
+  local model="" workdir="$PWD" timeout_s="${OC_WORKER_TIMEOUT:-900}" taskfile="" task=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --model)     model="$2"; shift 2 ;;
+      --dir)       workdir="$2"; shift 2 ;;
+      --timeout)   timeout_s="$2"; shift 2 ;;
+      --task-file) taskfile="$2"; shift 2 ;;
+      --) shift; task="$*"; break ;;
+      *)  task="$*"; break ;;
+    esac
+  done
+
+  if [[ -n "$taskfile" ]]; then
+    [[ -f "$taskfile" ]] || die "task file not found: $taskfile"
+    task=$(cat "$taskfile")
+  fi
+  [[ -n "${task// }" ]] || die "empty task"
+  [[ -d "$workdir" ]] || die "not a directory: $workdir"
+
+  [[ -n "$model" ]] || model=$(choose_model)
+
+  local run; run="$STATE_DIR/$(date +%Y%m%d-%H%M%S)-$$"
+  mkdir -p "$run" || die "cannot create $run"
+  printf '%s' "$model"   > "$run/model"
+  printf '%s' "$workdir" > "$run/workdir"
+  printf '%s' "$task"    > "$run/task"
+
+  # Record pre-state so we can report (and the caller can revert) precisely.
+  local is_git=no
+  if git -C "$workdir" rev-parse --git-dir >/dev/null 2>&1; then
+    is_git=yes
+    git -C "$workdir" rev-parse HEAD          > "$run/git-head"   2>/dev/null
+    git -C "$workdir" status --porcelain      > "$run/git-before" 2>/dev/null
+  fi
+  printf '%s' "$is_git" > "$run/is-git"
+
+  local start; start=$(date +%s)
+  # --auto is REQUIRED headlessly: without it opencode blocks forever on
+  # permission prompts (e.g. external_directory) with no output.
+  ( cd "$workdir" && timeout "$timeout_s" \
+      opencode run --auto --format json -m "$model" "$task" ) \
+      > "$run/raw.jsonl" 2> "$run/stderr.log"
+  local rc=$?
+  printf '%s' "$(( $(date +%s) - start ))" > "$run/wall"
+
+  case $rc in
+    0)   printf 'ok'                  > "$run/status" ;;
+    124) printf 'TIMEOUT after %ss' "$timeout_s" > "$run/status" ;;
+    *)   printf 'FAILED rc=%s' "$rc"  > "$run/status" ;;
+  esac
+
+  if [[ "$is_git" == yes ]]; then
+    git -C "$workdir" status --porcelain > "$run/git-after" 2>/dev/null
+    diff <(cat "$run/git-before") <(cat "$run/git-after") \
+      | grep '^>' | sed 's/^> //' > "$run/changed" 2>/dev/null
+    git -C "$workdir" diff --stat >> "$run/changed" 2>/dev/null
+  fi
+
+  printf '%s\n' "$run" > "$STATE_DIR/last-run"
+  cmd_digest "$run"
+  [[ $rc -eq 0 ]] || exit 1
+}
+
+case "${1:-}" in
+  run)    shift; cmd_run "$@" ;;
+  probe)  cmd_probe ;;
+  digest) shift; cmd_digest "${1:-$(cat "$STATE_DIR/last-run" 2>/dev/null)}" ;;
+  last)   cmd_digest "$(cat "$STATE_DIR/last-run" 2>/dev/null)" ;;
+  *) cat <<'EOF'
+oc-worker — offload work to opencode's best free model
+
+  oc-worker run --task-file FILE [--model M] [--dir D] [--timeout S]
+  oc-worker run "task text..."
+  oc-worker probe      # re-test which free models answer, re-cache the pick
+  oc-worker last       # re-print the digest for the most recent run
+  oc-worker digest DIR # re-print the digest for a specific run
+EOF
+    exit 1 ;;
+esac
