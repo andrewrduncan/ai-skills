@@ -17,20 +17,21 @@ set -uo pipefail
 # Ordered best-first. Verified reachable via opencode Zen (no auth required).
 #
 # Measured head-to-head on an identical 4-function docstring task (same repo,
-# same brief, output diffed for correctness and scope):
-#   deepseek-v4-flash-free   9s   correct, 4x edit 1x read  <- opencode's own default
-#   nemotron-3-ultra-free  380s   correct, 4x edit 2x read
-# nemotron also blew a 420s ceiling on a 26-line bug-review task, returning
-# nothing. Prefer flash; keep nemotron as the verified-working fallback.
+# same brief, every diff reviewed for correctness and scope). All four produced
+# correct docstrings and touched no other file; they differ only in speed:
+#   deepseek-v4-flash-free    9s   4x edit 1x read   <- opencode's own default
+#   mimo-v2.5-free           78s   4x edit 1x read
+#   laguna-s-2.1-free        98s   4x edit 2x read
+#   nemotron-3-ultra-free   380s   4x edit 2x read   (also blew a 420s ceiling
+#                                                     on a bug-review task)
 #
 # Excluded: north-mini-code-free (listed by `opencode models` but returns
 # "not supported"); longcat-2.0-free and ling-3.0-tiny-free (malformed output).
-# laguna/mimo answer a ping but are untested on real tool-using work.
 MODELS=(
   opencode/deepseek-v4-flash-free
-  opencode/nemotron-3-ultra-free
-  opencode/laguna-s-2.1-free
   opencode/mimo-v2.5-free
+  opencode/laguna-s-2.1-free
+  opencode/nemotron-3-ultra-free
 )
 
 STATE_DIR="${OC_WORKER_HOME:-$HOME/.cache/oc-worker}"

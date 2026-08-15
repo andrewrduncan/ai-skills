@@ -37,6 +37,10 @@ brew install sst/tap/opencode jq
 No API key or login is needed. opencode's free Zen models are reachable
 unauthenticated.
 
+If either is missing, the skill offers to install it (with your consent) and
+otherwise **does the task normally and tells you the offload did not happen**.
+It never silently skips requested work.
+
 **Good fits:** sweeps and inventories, repetitive mechanical edits across many
 files, boilerplate (test scaffolds, stubs, docstrings), summarizing large logs.
 
@@ -58,19 +62,24 @@ oc-worker last       # re-print the most recent digest
 
 #### Model selection
 
-Measured head-to-head on an identical 4-function docstring task, diffing output
-for correctness and scope:
+All four candidates were benchmarked head-to-head on an identical 4-function
+docstring task — same repo, same brief, every diff reviewed for correctness and
+scope. All four produced correct docstrings and touched no other file. They
+differ only in speed:
 
-| Model | Wall | Correct | Notes |
-|---|---|---|---|
-| `deepseek-v4-flash-free` | **9s** | yes | opencode's own default |
-| `nemotron-3-ultra-free` | 380s | yes | also blew a 420s ceiling elsewhere |
+| # | Model | Wall | Tools | Notes |
+|---|---|---|---|---|
+| 1 | `deepseek-v4-flash-free` | **9s** | 4×edit 1×read | opencode's own default |
+| 2 | `mimo-v2.5-free` | 78s | 4×edit 1×read | |
+| 3 | `laguna-s-2.1-free` | 98s | 4×edit 2×read | |
+| 4 | `nemotron-3-ultra-free` | 380s | 4×edit 2×read | also blew a 420s ceiling on a bug-review task |
 
-`deepseek-v4-flash-free` is the default. `laguna-s-2.1-free` and
-`mimo-v2.5-free` are fallbacks 3 and 4 — they answer a ping but have not been
-tested on real tool-using work. `north-mini-code-free` is listed by
-`opencode models` but returns "not supported"; `longcat-2.0-free` and
-`ling-3.0-tiny-free` return malformed output. All are excluded.
+The chain falls through in that order, and `oc-worker probe` re-picks if the
+top choice stops answering.
+
+Excluded: `north-mini-code-free` is listed by `opencode models` but returns
+"not supported"; `longcat-2.0-free` and `ling-3.0-tiny-free` return malformed
+output.
 
 OpenRouter's `:free` models are *not* used — they return "No endpoints
 available matching your guardrail restrictions and data policy" unless the
