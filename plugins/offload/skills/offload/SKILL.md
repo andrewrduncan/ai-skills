@@ -2,7 +2,7 @@
 name: offload
 description: Delegate mechanical work to opencode's best free model instead of doing it with primary tokens. Use when the user says "offload this", "give this to opencode", "use the free worker", "do this without burning tokens", or when a task is bulky but low-judgement (sweeps, inventories, boilerplate, repetitive edits across many files).
 when_to_use: Reach for this when a task is large in volume but low in judgement, and the cost of verifying the result is clearly less than the cost of doing it directly. Do NOT reach for it for architecture decisions, subtle debugging, security-sensitive edits, or anything where a wrong answer is expensive to detect.
-allowed-tools: Bash(command:*), Bash(git:*), Bash(oc-worker:*), Read, Write, AskUserQuestion
+allowed-tools: Bash(command:*), Bash(git:*), Bash(ls:*), Bash(cat:*), Bash(oc-worker:*), Read, Write, AskUserQuestion
 ---
 
 # offload — free worker via opencode
@@ -22,18 +22,32 @@ compact digest. You review its work the same way you'd review any subagent's.
 
 Read those; don't re-run them.
 
-- `worker:` is the **resolved absolute path** to the dispatcher. Use that exact
-  string in every command below — the install location differs between a
-  plugin install and a manual one, so never hardcode a path.
-- If `opencode: MISSING` → stop, tell the user `brew install sst/tap/opencode`.
-- If `jq: MISSING` → stop, tell the user `brew install jq`.
-- If `worker: MISSING` → the plugin is installed but its `bin/` is missing or
-  not executable. Tell the user; do not try to work around it.
-- If `model: unprobed` → run `<worker> probe` once and say so.
+`worker:` is the **resolved absolute path** to the dispatcher. Use that exact
+string in every command below — the install location differs between a plugin
+install and a manual one, so never hardcode a path. Running it may raise a
+one-time permission prompt, since that path depends on where the plugin landed.
+Approving it once is enough.
 
-Running `<worker>` may raise a one-time permission prompt, since its absolute
-path depends on where the plugin was installed. That is expected — approving it
-once is enough.
+## When a dependency is missing
+
+**The worker is an optimization, never a blocker.** If it is unavailable, do
+the task yourself with your own tools and tell the user plainly that the
+offload did not happen. Never silently skip requested work, and never report a
+task as done when nothing ran.
+
+Do not install anything unprompted — installing software is not reversible from
+the user's side. Offer it via AskUserQuestion, always including a "skip, just do
+it yourself" option, and run only what they pick.
+
+| Preflight | What to do |
+|---|---|
+| `opencode: MISSING` | Offer `brew install sst/tap/opencode`, or `curl -fsSL https://opencode.ai/install \| bash` where Homebrew is absent. If declined, do the task yourself. |
+| `jq: MISSING` | Offer `brew install jq`. The digest cannot be parsed without it. If declined, do the task yourself. |
+| `worker: MISSING` | The plugin is installed but `bin/oc-worker` is absent or not executable. Do not improvise a replacement — report it and suggest `claude plugin update offload@ai-skills`. |
+| `model: unprobed` | Run `<worker> probe` once, then continue. Mention it took a moment. |
+
+If the worker runs but exits with `no free model reachable`, opencode's free
+tier is down or rate-limited. Say so in one line, then do the task yourself.
 
 ## Safety gate — the worker writes to the repo
 
