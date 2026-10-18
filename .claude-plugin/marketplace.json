@@ -28,6 +28,25 @@
         "free-model",
         "automation"
       ]
+    },
+    {
+      "name": "colleague",
+      "description": "An experienced colleague for the session: challenges your thinking, offers alternatives, shows small examples, and answers straight when you're under pressure. Helps you grow instead of doing your thinking for you.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Andrew Duncan",
+        "email": "andrew.duncan@udig.com"
+      },
+      "source": "./plugins/colleague",
+      "category": "learning",
+      "homepage": "https://github.com/andrewrduncan/ai-skills",
+      "license": "MIT",
+      "tags": [
+        "mentoring",
+        "learning",
+        "pairing",
+        "growth"
+      ]
     }
   ]
 }

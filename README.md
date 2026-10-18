@@ -7,9 +7,23 @@ Claude Code skills, packaged as an installable marketplace.
 ```bash
 claude plugin marketplace add andrewrduncan/ai-skills
 claude plugin install offload@ai-skills
+claude plugin install colleague@ai-skills
 ```
 
 ## Plugins
+
+### `colleague` — an experienced colleague for the session
+
+Start a session with `/colleague` and Claude works like the experienced
+coworker you learned from: it challenges your thinking, offers alternatives,
+shows small examples (from your own codebase when it can), and answers straight
+when you're under pressure. It helps you grow instead of doing your thinking
+for you.
+
+It learns where you're strong and where you're new, per repo, in plain
+Markdown files under `~/.claude/colleague/` that you can read and edit.
+
+See [plugins/colleague/README.md](plugins/colleague/README.md).
 
 ### `offload` — free worker via opencode
 
