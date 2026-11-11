@@ -8,9 +8,21 @@ Claude Code skills, packaged as an installable marketplace.
 claude plugin marketplace add andrewrduncan/ai-skills
 claude plugin install offload@ai-skills
 claude plugin install colleague@ai-skills
+claude plugin install triage@ai-skills
 ```
 
 ## Plugins
+
+### `triage` — triage bugs in upper environments
+
+Run `/triage` when something's broken in dev, test, UAT or prod. It interviews
+you for context, maps the environment's request chain from your pipelines and
+infra code, checks your access, and investigates **read-only**. It explains
+*why* things break when you want that, or just gives steps when you don't.
+Project knowledge and incident history build up in `.triage/triage.md`, so the
+next incident starts with known problem spots.
+
+See [plugins/triage/README.md](plugins/triage/README.md).
 
 ### `colleague` — an experienced colleague for the session
 

@@ -47,6 +47,26 @@
         "pairing",
         "growth"
       ]
+    },
+    {
+      "name": "triage",
+      "description": "Triage bugs in upper environments (dev, test, UAT, prod). Interviews for context, maps the request chain from the repo's pipelines and infra, checks your access, and investigates read-only, explaining why things break when you want it. Keeps project knowledge and incident history in .triage/.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Andrew Duncan",
+        "email": "andrew.duncan@udig.com"
+      },
+      "source": "./plugins/triage",
+      "category": "development",
+      "homepage": "https://github.com/andrewrduncan/ai-skills",
+      "license": "MIT",
+      "tags": [
+        "triage",
+        "incident",
+        "debugging",
+        "devops",
+        "observability"
+      ]
     }
   ]
 }
